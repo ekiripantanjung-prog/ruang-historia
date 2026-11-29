@@ -727,3 +727,11 @@ html.tanpa-anim .muncul-siap{opacity:1;transform:none}
 .tegur{position:fixed;inset:0;z-index:9990;background:#0009;display:grid;place-items:center;padding:20px;animation:rhMasuk .25s ease}
 .tegur>div{background:#fff;color:#2a1d14;border-radius:22px;max-width:420px;padding:26px 24px;text-align:center;box-shadow:0 30px 80px -20px #000;animation:rhPop .4s cubic-bezier(.2,.8,.2,1)}
 .tegur span{font-size:52px;display:block}.tegur h3{margin:6px 0 8px;font-size:22px}.tegur p{margin:0 0 16px;line-height:1.5}
+
+.blokir-layar{text-align:center;background:#fff;border:2px solid #C8402F;border-radius:22px;padding:28px 22px;margin-top:20px}
+.blokir-layar>span{font-size:64px;display:block;animation:rhGembok 1.2s ease .2s}
+.blokir-layar h2{color:#C8402F;margin:6px 0}
+.blokir-layar details{text-align:left;margin:16px 0}
+.bl-daftar{display:grid;gap:8px;margin-top:10px}
+.bl-item{display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid #e6ddd4;border-left:6px solid #C8402F;border-radius:12px;background:#fff}
+.bl-item span{flex:1}.bl-item small{display:block;color:#6b5848}

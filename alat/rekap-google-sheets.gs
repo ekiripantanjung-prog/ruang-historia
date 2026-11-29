@@ -23,7 +23,7 @@ const RUANG = [['Sejarah Indonesia', 'indonesia'], ['Sejarah Dunia', 'dunia'], [
 const HURUF_KODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Kunci rahasia guru: diisi otomatis saat kode disalin dari Panel Guru. Jangan dibagikan.
 const TOKEN_GURU = '__TOKEN_GURU__';
-const VERSI = 7;
+const VERSI = 8;
 const LEMBAR_STAR = 'Historia Star';
 const LEMBAR_TAMBAH = 'Nilai Tambah';
 
@@ -93,6 +93,8 @@ function doGet(e) {
     if (p.aksi === 'siswa') return keluar(imporSiswa(p));
     if (p.aksi === 'star') return keluar(papanStar(p));
     if (p.aksi === 'beriStar') return keluar(beriStar(p));
+    if (p.aksi === 'blokir') return keluar(daftarBlokir(p));
+    if (p.aksi === 'bukaBlokir') return keluar(bukaBlokir(p));
     if (p.aksi === 'batalStar') return keluar(batalStar(p));
     if (p.aksi === 'aturStar') return keluar(aturStar(p));
     if (p.aksi === 'tahunBaru') return keluar(tahunBaruDariAplikasi(p));
@@ -151,13 +153,13 @@ function bacaPengaturan(kode) {
   const s = cariSiswa(kode);
   if (!s) return { ok: false };
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LEMBAR_ATUR);
-  if (!sh || sh.getLastRow() < 2) return { ok: true, batas: {} };
+  if (!sh || sh.getLastRow() < 2) return { ok: true, batas: {}, dibuka: blokirDibuka(String(kode).trim().toUpperCase()) };
   const data = sh.getRange(2, 1, sh.getLastRow() - 1, RUANG.length + 2).getValues();
   const r = data.filter(x => String(x[0]).trim() === s.kelas)[0];
-  if (!r) return { ok: true, batas: {} };
+  if (!r) return { ok: true, batas: {}, dibuka: blokirDibuka(String(kode).trim().toUpperCase()) };
   const batas = {};
   RUANG.forEach((ru, i) => { const v = r[i + 1]; if (v !== '' && v !== null) batas[ru[1]] = Number(v) || 0; });
-  return { ok: true, kelas: s.kelas, batas: batas, kkm: Number(r[RUANG.length + 1]) || null, star: bonusStar(s.kelas)[s.nama] || 0, konversi: aturanStar() };
+  return { ok: true, kelas: s.kelas, batas: batas, kkm: Number(r[RUANG.length + 1]) || null, star: bonusStar(s.kelas)[s.nama] || 0, konversi: aturanStar(), dibuka: blokirDibuka(String(kode).trim().toUpperCase()) };
 }
 
 function masuk(kode) {
@@ -179,10 +181,12 @@ function simpanNilai(p) {
     if (ids.indexOf(id) >= 0) return { ok: true, ganda: true };
   }
   const kel = Number(p.keluar) || 0, sal = Number(p.salin) || 0, lk = Number(p.lamaKeluar) || 0;
-  const jejak = p.keluar === undefined || p.keluar === '' ? '' : (kel || sal ? `${kel}× keluar (${lk >= 60 ? Math.floor(lk / 60) + ' mnt ' : ''}${lk % 60} dtk)${sal ? `, ${sal}× salin soal` : ''}` : 'Bersih');
+  const pot = Number(p.potong) || 0;
+  const jejak = p.keluar === undefined || p.keluar === '' ? '' : (kel || sal ? `${kel}× pelanggaran (${lk >= 60 ? Math.floor(lk / 60) + ' mnt ' : ''}${lk % 60} dtk)${sal ? `, ${sal}× salin soal` : ''}${pot && !p.blokir ? `, nilai −${pot}` : ''}${p.blokir ? ', TERBLOKIR' : ''}` : 'Bersih');
   log.appendRow([new Date(), s.kelas, s.no, s.nama, String(p.kolom || ''), String(p.judul || ''), nilai, Number(p.benar) || '', Number(p.total) || '', String(p.jenis || ''), id, jejak]);
   if (String(log.getRange(1, 12).getValue()) !== 'Keluar aplikasi') log.getRange(1, 12).setValue('Keluar aplikasi').setFontWeight('bold').setBackground('#2B3A67').setFontColor('#FFFFFF');
   if (kel || sal) log.getRange(log.getLastRow(), 1, 1, 12).setBackground(kel >= 3 ? '#F8D7D3' : '#FFF4DC');
+  if (p.blokir) lembarBlokir().appendRow([new Date(), s.kelas, s.nama, String(p.kode).trim().toUpperCase(), String(p.kolom || ''), String(p.judul || ''), 'Terblokir', String(p.blokir), '']);
 
   // rekap: satu baris per siswa, satu kolom per bab, berisi nilai terbaik
   const kolom = String(p.kolom || 'Lainnya');
@@ -519,4 +523,38 @@ function dataOlahNilai(p) {
     return { no: r[1], nama: r[2], nilai: nilai, star: star, poin: poinStar(star) };
   });
   return { ok: true, kelas: kelas, kolom: kolom, siswa: siswa, konversi: aturanStar(), kkm: kkmKelas(kelas) };
+}
+
+
+/* ---------- Blokir kuis (mode jujur) ---------- */
+function lembarBlokir() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName('Blokir Kuis');
+  if (!sh) {
+    sh = ss.insertSheet('Blokir Kuis');
+    sh.getRange(1, 1, 1, 9).setValues([['Waktu', 'Kelas', 'Nama', 'Kode', 'Bagian', 'Judul', 'Status', 'ID', 'Dibuka pada']]).setFontWeight('bold').setBackground('#C8402F').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function daftarBlokir(p) {
+  if (TOKEN_GURU.indexOf('__') === 0 || p.token !== TOKEN_GURU) return { ok: false, pesan: 'token' };
+  const sh = lembarBlokir();
+  if (sh.getLastRow() < 2) return { ok: true, daftar: [] };
+  const d = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues();
+  return { ok: true, daftar: d.map(r => ({ t: r[0] instanceof Date ? r[0].toISOString() : String(r[0]), kelas: String(r[1]), nama: String(r[2]), bagian: String(r[4]), judul: String(r[5]), status: String(r[6]), id: String(r[7]) })).filter(x => x.status === 'Terblokir').reverse().slice(0, 200) };
+}
+function bukaBlokir(p) {
+  if (TOKEN_GURU.indexOf('__') === 0 || p.token !== TOKEN_GURU) return { ok: false, pesan: 'token' };
+  const sh = lembarBlokir(), ids = String(p.id || '').split(',').filter(Boolean);
+  if (sh.getLastRow() < 2 || !ids.length) return { ok: true, n: 0 };
+  const d = sh.getRange(2, 7, sh.getLastRow() - 1, 2).getValues(); let n = 0;
+  d.forEach((r, i) => { if (r[0] === 'Terblokir' && ids.indexOf(String(r[1])) >= 0) { sh.getRange(i + 2, 7).setValue('Dibuka'); sh.getRange(i + 2, 9).setValue(new Date()); sh.getRange(i + 2, 1, 1, 9).setBackground('#E3F1E8'); n++; } });
+  return { ok: true, n: n };
+}
+function blokirDibuka(kode) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Blokir Kuis');
+  if (!sh || sh.getLastRow() < 2) return [];
+  const d = sh.getRange(2, 4, sh.getLastRow() - 1, 5).getValues();
+  return d.filter(r => String(r[0]) === String(kode) && r[3] === 'Dibuka').map(r => String(r[4]));
 }

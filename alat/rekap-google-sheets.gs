@@ -23,7 +23,7 @@ const RUANG = [['Sejarah Indonesia', 'indonesia'], ['Sejarah Dunia', 'dunia'], [
 const HURUF_KODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 // Kunci rahasia guru: diisi otomatis saat kode disalin dari Panel Guru. Jangan dibagikan.
 const TOKEN_GURU = '__TOKEN_GURU__';
-const VERSI = 6;
+const VERSI = 7;
 const LEMBAR_STAR = 'Historia Star';
 const LEMBAR_TAMBAH = 'Nilai Tambah';
 
@@ -53,7 +53,7 @@ function siapkan() {
     return sh;
   };
   buat(LEMBAR_SISWA, ['Kelas', 'No', 'Nama', 'Kode'], [80, 50, 260, 100]);
-  buat(LEMBAR_NILAI, ['Waktu', 'Kelas', 'No', 'Nama', 'Bagian', 'Judul', 'Nilai', 'Benar', 'Jumlah soal', 'Jenis', 'ID'], [150, 70, 45, 220, 130, 260, 60, 60, 80, 70, 120]);
+  buat(LEMBAR_NILAI, ['Waktu', 'Kelas', 'No', 'Nama', 'Bagian', 'Judul', 'Nilai', 'Benar', 'Jumlah soal', 'Jenis', 'ID', 'Keluar aplikasi'], [150, 70, 45, 220, 130, 260, 60, 60, 80, 70, 120, 190]);
   buat(LEMBAR_REKAP, ['Kelas', 'No', 'Nama'], [80, 50, 240]);
   buat(LEMBAR_BUTIR, ['Bagian', 'Kelas', 'No soal', 'Soal', 'Dijawab', 'Benar', '% benar'], [130, 70, 60, 520, 70, 60, 70]);
   buat(LEMBAR_ANALISIS, ['Analisis hasil belajar'], [900]);
@@ -178,7 +178,11 @@ function simpanNilai(p) {
     const ids = log.getRange(mulai, 11, log.getLastRow() - mulai + 1, 1).getValues().map(r => String(r[0]));
     if (ids.indexOf(id) >= 0) return { ok: true, ganda: true };
   }
-  log.appendRow([new Date(), s.kelas, s.no, s.nama, String(p.kolom || ''), String(p.judul || ''), nilai, Number(p.benar) || '', Number(p.total) || '', String(p.jenis || ''), id]);
+  const kel = Number(p.keluar) || 0, sal = Number(p.salin) || 0, lk = Number(p.lamaKeluar) || 0;
+  const jejak = p.keluar === undefined || p.keluar === '' ? '' : (kel || sal ? `${kel}× keluar (${lk >= 60 ? Math.floor(lk / 60) + ' mnt ' : ''}${lk % 60} dtk)${sal ? `, ${sal}× salin soal` : ''}` : 'Bersih');
+  log.appendRow([new Date(), s.kelas, s.no, s.nama, String(p.kolom || ''), String(p.judul || ''), nilai, Number(p.benar) || '', Number(p.total) || '', String(p.jenis || ''), id, jejak]);
+  if (String(log.getRange(1, 12).getValue()) !== 'Keluar aplikasi') log.getRange(1, 12).setValue('Keluar aplikasi').setFontWeight('bold').setBackground('#2B3A67').setFontColor('#FFFFFF');
+  if (kel || sal) log.getRange(log.getLastRow(), 1, 1, 12).setBackground(kel >= 3 ? '#F8D7D3' : '#FFF4DC');
 
   // rekap: satu baris per siswa, satu kolom per bab, berisi nilai terbaik
   const kolom = String(p.kolom || 'Lainnya');

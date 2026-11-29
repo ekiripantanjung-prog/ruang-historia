@@ -396,8 +396,21 @@ function jalankan(list, o) {
   let i = 0, selesai = false, sisa = o.menit ? o.menit * 60 : 0;
   app.innerHTML = `<section class="pad"><div class="wrap" style="max-width:780px"><div class="sticky"><div class="row" style="justify-content:space-between"><b>${esc(o.judul)}</b><span class="timer" id="tm"></span></div><div class="prog"><i id="pg" style="width:0"></i></div></div><div id="qq"></div></div></section>`;
   const qq = document.getElementById('qq'), pg = document.getElementById('pg'), tm = document.getElementById('tm');
-  const waktu = () => { tm.classList.toggle('mepet', !!o.menit && sisa <= 60); tm.classList.toggle('kritis', !!o.menit && sisa <= 10); tm.textContent = (o.menit ? '⏱️ ' : '') + o.menit ? `${String(Math.floor(sisa / 60)).padStart(2, '0')}:${String(sisa % 60).padStart(2, '0')}` : `${jawab.filter(x => x !== null).length}/${list.length} dijawab`; };
+  const waktu = () => { tm.classList.toggle('mepet', !!o.menit && sisa <= 60); tm.classList.toggle('kritis', !!o.menit && sisa <= 10); tm.textContent = (o.menit ? '⏱️ ' : '') + (o.menit ? `${String(Math.floor(sisa / 60)).padStart(2, '0')}:${String(sisa % 60).padStart(2, '0')}` : `${jawab.filter(x => x !== null).length}/${list.length} dijawab`); };
   if (o.menit) jam = setInterval(() => { sisa--; waktu(); if (sisa <= 0) akhiri(); }, 1000);
+  // ---- mode jujur: deteksi keluar aplikasi / pindah tab / menyalin soal ----
+  const awas = modeGuru() || o.mode === 'demo' ? 0 : (+konfig().awas >= 0 ? +konfig().awas : 1), BATAS = 3;
+  const pel = { n: 0, ms: 0, salin: 0 }; let pergi = 0;
+  const lepas = () => { document.removeEventListener('visibilitychange', cekTampak); removeEventListener('blur', keluarApp); removeEventListener('focus', kembaliApp); document.removeEventListener('copy', larangSalin); document.removeEventListener('contextmenu', larangMenu); };
+  const keluarApp = () => { if (selesai || !document.body.contains(qq)) return lepas(); if (!pergi) pergi = Date.now(); };
+  const kembaliApp = () => { if (selesai || !document.body.contains(qq)) return lepas(); if (!pergi || document.hidden) return; const lama = Date.now() - pergi; pergi = 0; if (lama < 1500) return; pel.n++; pel.ms += lama;
+    if (awas === 2 && pel.n >= BATAS) { tegur(`Kamu sudah ${pel.n}× keluar dari kuis. Sesuai aturan gurumu, kuis dikumpulkan sekarang.`, true); akhiri(); return; }
+    tegur(`Kamu keluar dari kuis selama <b>${Math.round(lama / 1000)} detik</b>. Ini tercatat (${pel.n}×) dan dilaporkan ke gurumu.${awas === 2 ? ` Bila mencapai ${BATAS}×, kuis dikumpulkan otomatis.` : ''}`); };
+  const cekTampak = () => document.hidden ? keluarApp() : kembaliApp();
+  const larangSalin = e => { if (selesai || !qq.contains(e.target)) return; e.preventDefault(); pel.salin++; toast('🚫 <b>Menyalin soal tidak diizinkan</b> · tercatat'); };
+  const larangMenu = e => { if (!selesai && qq.contains(e.target)) e.preventDefault(); };
+  const tegur = (html, keras) => { const d = document.createElement('div'); d.className = 'tegur'; d.innerHTML = `<div><span>${keras ? '⛔' : '⚠️'}</span><h3>${keras ? 'Kuis dikumpulkan' : 'Tetap di kuis, ya!'}</h3><p>${html}</p><button class="btn" type="button">Saya mengerti</button></div>`; document.body.appendChild(d); d.querySelector('button').onclick = () => d.remove(); };
+  if (awas) { document.addEventListener('visibilitychange', cekTampak); addEventListener('blur', keluarApp); addEventListener('focus', kembaliApp); document.addEventListener('copy', larangSalin); document.addEventListener('contextmenu', larangMenu); qq.classList.add('jujur'); qq.insertAdjacentHTML('beforebegin', `<p class="jujur-pita">🛡️ <b>Mode jujur aktif.</b> Keluar dari aplikasi (membuka Google, AI, atau aplikasi lain) akan tercatat dan dilaporkan ke guru.</p>`); }
   const gambar = () => {
     const q = list[i], j = jawab[i], latihan = o.mode === 'latihan', buka = latihan && j !== null;
     pg.style.width = ((i + (j !== null ? 1 : 0)) / list.length * 100) + '%';
@@ -418,18 +431,18 @@ ${o.mode === 'ujian' ? `<div class="row" style="margin-top:16px;gap:6px">${list.
     if (e.target.id === 'end') { const kosong = jawab.filter(x => x === null).length; if (o.mode === 'ujian' && kosong && !e.target.dataset.yakin) { e.target.dataset.yakin = 1; e.target.textContent = `${kosong} soal belum dijawab. Tekan lagi untuk mengumpulkan`; return; } akhiri(); }
   });
   function akhiri() {
-    if (selesai) return; selesai = true; clearInterval(jam); try { starSebelum = starSaya(); } catch (e) {}
+    if (selesai) return; selesai = true; clearInterval(jam); try { starSebelum = starSaya(); } catch (e) {} try { lepas(); } catch (e) {} if (pergi) { pel.n++; pel.ms += Date.now() - pergi; pergi = 0; } const jejak = awas ? { keluar: pel.n, lamaKeluar: Math.round(pel.ms / 1000), salin: pel.salin } : {};
     const skor = list.reduce((s, q, k) => s + (jawab[k] === q.a ? 1 : 0), 0);
     const nilai = simpanNilai(o.kunci, skor, list.length);
     let infoKirim = '';
     if (o.kirim && konfig().rekap && siswaAktif() && !modeGuru()) {
-      o.kirim({ nilai, benar: skor, total: list.length, butir: list.map((q, k) => ({ no: k + 1, q: q.q.slice(0, 220), b: jawab[k] === q.a ? 1 : 0 })) });
+      o.kirim({ nilai, benar: skor, total: list.length, ...jejak, butir: list.map((q, k) => ({ no: k + 1, q: q.q.slice(0, 220), b: jawab[k] === q.a ? 1 : 0 })) });
       infoKirim = `<p class="catatan kirim-info">${navigator.onLine ? 'Nilai dikirim ke rekap guru.' : 'Belum ada internet. Nilai akan dikirim otomatis saat tersambung.'}</p>`;
     }
     const habis = !!o.menit && sisa <= 0, kkm = konfig().kkm, pesan = (habis ? '⏱️ Waktu habis! Soal yang belum dijawab dihitung salah. ' : '') + (nilai >= 90 ? 'Luar biasa! Pemahamanmu sangat baik.' : nilai >= kkm ? 'Bagus, sudah tuntas. Pelajari lagi soal yang salah.' : 'Belum tuntas. Baca ulang materinya, lalu coba lagi.');
     document.querySelector('.sticky').remove();
     qq.innerHTML = `<div class="hasil"><big>${nilai}</big>${skor} benar dari ${list.length} soal<p style="margin:8px auto 0;color:#fff">${pesan}</p></div>
-${infoKirim}${o.setelah ? o.setelah(nilai) : ''}<div class="row" style="margin-bottom:20px"><button class="btn" type="button" id="ulang">Ulangi</button><a class="btn alt" href="${o.balik}">Kembali</a></div>
+${infoKirim}${awas && (pel.n || pel.salin) ? `<p class="catatan jujur-catat">🛡️ Tercatat: keluar aplikasi <b>${pel.n}×</b> (total ${Math.round(pel.ms / 1000)} detik)${pel.salin ? `, mencoba menyalin soal <b>${pel.salin}×</b>` : ''}. Catatan ini terlihat oleh gurumu.</p>` : ''}${o.setelah ? o.setelah(nilai) : ''}<div class="row" style="margin-bottom:20px"><button class="btn" type="button" id="ulang">Ulangi</button><a class="btn alt" href="${o.balik}">Kembali</a></div>
 <h2>Pembahasan</h2>${list.map((q, k) => `<div class="q" style="margin-bottom:12px"><span class="lv">${q.bab ? 'Bab ' + q.bab : ''}</span>${q.s ? `<div class="stim">${esc(q.s)}</div>` : ''}<div class="tanya">${k + 1}. ${esc(q.q)}</div><p style="margin:0">Jawabanmu: <b style="color:${jawab[k] === q.a ? 'var(--ok)' : 'var(--bad)'}">${jawab[k] === null ? 'kosong' : huruf(jawab[k]) + '. ' + esc(q.o[jawab[k]])}</b>${jawab[k] === q.a ? '' : `<br>Kunci: <b>${huruf(q.a)}. ${esc(q.o[q.a])}</b>`}</p><div class="why">${esc(q.p)}</div></div>`).join('')}`;
     document.getElementById('ulang').addEventListener('click', () => o.ulang());
     window.scrollTo(0, 0); setTimeout(() => { try { rayakanHasil(); } catch (e) {} }, 60);
@@ -474,7 +487,7 @@ function ujian(kid) {
     const x = e.target.closest('[data-n]'); if (!x) return;
     const n = +x.dataset.n, list = acak(semua).slice(0, n);
     jalankan(list, { mode: 'ujian', menit: Math.round(n * 1.5), judul: `Ujian akhir · ${n} soal`, kunci: `${kid}-ujian`, balik: '#nilai', ulang: () => ujian(kid),
-      kirim: r => kirimNilai({ kolom: `${NAMA_KOLOM[kid] || kid} Ujian`, judul: `Ujian akhir ${k.judul}`, jenis: 'ujian', nilai: r.nilai, benar: r.benar, total: r.total }) });
+      kirim: r => kirimNilai({ kolom: `${NAMA_KOLOM[kid] || kid} Ujian`, judul: `Ujian akhir ${k.judul}`, jenis: 'ujian', nilai: r.nilai, benar: r.benar, total: r.total, keluar: r.keluar, lamaKeluar: r.lamaKeluar, salin: r.salin }) });
   });
 }
 
@@ -580,7 +593,7 @@ function filosofi() {
 
 /* ---------- PENGATURAN KELAS, MODE GURU, DAN BABAK ---------- */
 const PG = window.PENGATURAN || { modeBabak: true, kkm: 75 };
-const konfig = () => { const c = { modeBabak: PG.modeBabak, kkm: PG.kkm, waktu: 1, buka: {}, nama: '', rekap: PG.rekap || '', ...S.get('kelas', {}) }; if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(c.rekap || '')) c.rekap = ''; const at = S.get('atur', null); if (c.rekap && at && at.kkm) c.kkm = at.kkm; c.kkm = Math.min(100, Math.max(0, +c.kkm || 75)); return c; };
+const konfig = () => { const c = { modeBabak: PG.modeBabak, kkm: PG.kkm, waktu: 1, awas: 1, buka: {}, nama: '', rekap: PG.rekap || '', ...S.get('kelas', {}) }; if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(c.rekap || '')) c.rekap = ''; const at = S.get('atur', null); if (c.rekap && at && at.kkm) c.kkm = at.kkm; c.kkm = Math.min(100, Math.max(0, +c.kkm || 75)); return c; };
 const modeGuru = () => !!S.get('guru', false);
 const babakAktif = () => konfig().modeBabak && !modeGuru();
 const nilaiBab = (kid, id) => (S.get('nilai', {})[`${kid}-bab${id}`] || {}).terbaik || 0;
@@ -759,6 +772,7 @@ ${[['madrasah', 'Nama ' + SAT().nama], ['guru', 'Nama guru'], ['nip', 'NIP guru'
 <label><b>Nama kelas</b><input id="gk" class="isian" placeholder="contoh: X-1" value="${esc(c.nama || '')}"></label>
 <label class="cek"><input type="checkbox" id="gm" ${c.modeBabak ? 'checked' : ''}> Aktifkan mode babak (bab terkunci berurutan)</label>
 <label><b>KKM kuis</b><input id="gn" class="isian" type="number" min="0" max="100" value="${c.kkm}"></label>
+<label><b>Mode jujur (deteksi kecurangan)</b><select id="ga" class="isian">${[[1, 'Catat & peringatkan siswa'], [2, 'Catat, lalu kumpulkan otomatis setelah 3× keluar'], [0, 'Mati']].map(([v, l]) => `<option value="${v}" ${(c.awas ?? 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
 <label><b>Waktu kuis per soal</b><select id="gw" class="isian">${[[0, 'Tanpa batas waktu'], [0.5, '30 detik per soal'], [1, '1 menit per soal'], [1.5, '1,5 menit per soal'], [2, '2 menit per soal']].map(([v, l]) => `<option value="${v}" ${+c.waktu === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
 <details><summary><b>Buka paksa bab tertentu</b> (opsional)</summary><p class="catatan">Bab sampai nomor ini langsung terbuka untuk seluruh kelas, misalnya bila sudah dibahas di kelas. Isi 0 bila tidak perlu.</p>
 ${K.filter(k => tersedia(k).length).map(k => `<label><b>${esc(k.judul)}</b>: buka sampai Bab <input class="isian kecil" type="number" min="0" max="${k.bab.length}" data-buka="${k.id}" value="${(c.buka || {})[k.id] || 0}"></label>`).join('')}</details>
@@ -887,7 +901,7 @@ ${`<label><b>Saya mengajar di</b><select id="jjg" class="isian"><option value="m
   if (!document.getElementById('gr').value.trim()) document.getElementById('isbelum').innerHTML = `${ikon('info')} Sambungkan Google Sheets dulu di menu <a href="#guru/rekap">Rekap Nilai</a> agar nama bisa dikirim. Tanpa itu, gunakan tombol <b>Salin untuk ditempel manual</b>.`;
   document.getElementById('buat').addEventListener('click', async () => {
     const buka = {}; app.querySelectorAll('[data-buka]').forEach(x => { if (+x.value > 0) buka[x.dataset.buka] = +x.value; });
-    const o = { nama: document.getElementById('gk').value.trim(), modeBabak: document.getElementById('gm').checked, kkm: +document.getElementById('gn').value || 75, waktu: +document.getElementById('gw').value, buka, rekap: document.getElementById('gr').value.trim(), jenjang: modeSekolah() ? 'sekolah' : '' };
+    const o = { nama: document.getElementById('gk').value.trim(), modeBabak: document.getElementById('gm').checked, kkm: +document.getElementById('gn').value || 75, waktu: +document.getElementById('gw').value, awas: +document.getElementById('ga').value, buka, rekap: document.getElementById('gr').value.trim(), jenjang: modeSekolah() ? 'sekolah' : '' };
     const url = `${alamatDasar()}#kelas=${kodeKelas(o)}`;
     document.getElementById('hasilkelas').innerHTML = `<div class="tautan-kelas"><div>${await qrSVG(url, 200)}</div><div><p><b>Tautan kelas ${esc(o.nama || '')}</b>: mode babak ${o.modeBabak ? 'aktif' : 'mati'}, KKM ${o.kkm}, rekap nilai ${o.rekap ? 'aktif' : 'tidak dipakai'}.</p><input class="isian" readonly value="${esc(url)}"><div class="row"><button class="btn" type="button" id="salin">Salin tautan</button></div><p class="catatan">Bagikan tautan ini di grup kelas, atau tampilkan kode QR-nya di proyektor. Siswa cukup membukanya sekali dari HP masing-masing.</p></div></div>`;
     document.getElementById('salin').addEventListener('click', async ev => { try { await navigator.clipboard.writeText(url); ev.target.textContent = 'Tersalin'; } catch { app.querySelector('.tautan-kelas input').select(); } });
@@ -916,7 +930,7 @@ ${`<label><b>Saya mengajar di</b><select id="jjg" class="isian"><option value="m
 function terapkanKelas(kode) {
   try {
     const o = bacaKelas(kode);
-    S.set('kelas', { nama: String(o.nama || '').slice(0, 40), modeBabak: !!o.modeBabak, kkm: Math.min(100, Math.max(0, +o.kkm || 75)), waktu: [0, 0.5, 1, 1.5, 2].includes(+o.waktu) ? +o.waktu : 1, buka: o.buka || {}, rekap: /^https:\/\/script\.google\.com\//.test(o.rekap || '') ? o.rekap : '', jenjang: o.jenjang === 'sekolah' ? 'sekolah' : '' });
+    S.set('kelas', { nama: String(o.nama || '').slice(0, 40), modeBabak: !!o.modeBabak, kkm: Math.min(100, Math.max(0, +o.kkm || 75)), waktu: [0, 0.5, 1, 1.5, 2].includes(+o.waktu) ? +o.waktu : 1, awas: [0, 1, 2].includes(+o.awas) ? +o.awas : 1, buka: o.buka || {}, rekap: /^https:\/\/script\.google\.com\//.test(o.rekap || '') ? o.rekap : '', jenjang: o.jenjang === 'sekolah' ? 'sekolah' : '' });
     app.innerHTML = `<section class="pad"><div class="wrap" style="max-width:600px"><div class="box"><h1>Selamat datang${o.nama ? ` di kelas ${esc(o.nama)}` : ''}!</h1>
 <p>Pengaturan dari gurumu sudah diterapkan: ${o.modeBabak ? `<b>mode babak aktif</b> dengan KKM <b>${o.kkm}</b>. Setiap bab adalah satu babak: baca materinya, catat di buku catatan, lalu lulus kuis untuk membuka babak berikutnya.` : 'semua bab terbuka.'}</p>
 ${o.rekap ? `<p>Gurumu juga memakai <b>rekap nilai</b>. Masukkan kode siswa dari gurumu:</p>${formMasuk()}` : ''}
@@ -1633,6 +1647,7 @@ function susunPanduan() {
   h3('3. Belajar setiap bab (babak)');
   langkah(['Di Beranda, pilih ruang (Sejarah Indonesia, Sejarah Dunia, atau SKI), lalu pilih bab yang terbuka.', 'Baca **Materi**, lihat **Jejak sejarah** (foto arsip), dan tonton **Video**.', 'Catat poin penting di buku catatan. Centang daftar kesiapan, lalu kerjakan **Kuis**.', 'Bila nilaimu mencapai **KKM**, kamu mendapat **Historia Star** ⭐ dan babak berikutnya terbuka. Bila belum, pelajari lagi materinya lalu ulangi kuis.', 'Bab yang belum dibuka guru bertanda **Belum dibuka guru**. Tunggu sampai guru membukanya di kelas.']);
   h3('4. Nilai dan ujian');
+  poin(['Saat kuis dan ujian, **mode jujur** aktif: jangan keluar dari aplikasi untuk membuka Google, AI, atau aplikasi lain. Setiap kali keluar akan muncul peringatan, dan catatannya dikirim ke gurumu bersama nilaimu.']);
   poin(['Kuis tiap bab memakai **batas waktu** dari gurumu. Sisa waktu tampil di kanan atas, berubah kuning saat tinggal 1 menit dan merah berkedip saat tinggal 10 detik.', 'Saat lulus kuis, babak baru terbuka, atau Historia Star bertambah, akan muncul **perayaan** (konfeti dan bintang terbang). Di Nilaiku ada **lencana level**: Pemula Sejarah 🌱, Penjelajah Waktu 🧭, Pemburu Arsip 📜, Sejarawan Muda 🎓, Penjaga Ingatan Bangsa 🛡️, sampai Legenda Historia 👑.', 'Bila HP terasa lambat, matikan animasi di menu **Tentang** → **Animasi: Hidup/Mati**.']);
   poin(['Menu **Nilaiku** menampilkan semua nilai dan koleksi **Historia Star** ⭐ milikmu. Historia Star didapat dari kuis tiap babak (lulus KKM = 1, nilai ≥ 90 = 2, nilai 100 = 3) dan dari guru bila kamu menang challenge atau game di kelas. Historia Star diubah menjadi **nilai tambah** sesuai aturan guru.', 'Ujian akhir tiap ruang terbuka setelah babak-babaknya selesai.', 'Bila mengerjakan kuis tanpa internet, nilai disimpan di HP dan terkirim otomatis ke guru saat HP tersambung internet lagi.', '**Ganti HP?** Buka tautan kelas di HP baru lalu masukkan kode siswamu. Nilai dan babak yang sudah terbuka kembali otomatis dari rekap guru.']);
 
@@ -1657,7 +1672,7 @@ function susunPanduan() {
   h3('4. Soal ulangan harian dan ASESMENKU');
   langkah(['Di Ruang Guru, buka menu **Soal Ulangan**, lalu pilih ruang dan satu atau beberapa bab.', 'Pilih paket soal: **Format ASESMENKU**, **Kuis singkat**, **Ulangan lengkap**, atau **HOTS**, lalu tekan **Buat soal sekarang**.', 'Ingin mengatur sendiri jumlah soal per level C1–C6 dan jenis soalnya? Buka **Atur sendiri**. Angka merah berarti stok soal level itu kurang; tambahkan bab.', 'Masukkan ke ASESMENKU dengan salah satu cara: (a) pilih **Format ASESMENKU**, tekan **Salin semua soal**, lalu di ASESMENKU pilih **Tempel banyak soal**; atau (b) tekan **Word untuk ASESMENKU** atau **PDF untuk ASESMENKU**, lalu di ASESMENKU buka paket soal → **Impor Word/PDF** dan pilih berkas tadi. Cara Word paling disarankan. Jangan ubah susunan baris berkas itu (misalnya baris "Kunci:").', 'Semua jenis soal terbawa lengkap dengan kuncinya: pilihan ganda, PG kompleks, benar-salah, isian, menjodohkan, dan uraian. Periksa pratinjau di ASESMENKU sebelum menekan Tambahkan.', 'Naskah lengkap dengan kunci, pembahasan, pedoman penskoran, dan kisi-kisi dapat diunduh sebagai Word atau PDF. Tersedia juga file Excel (.csv). Tekan **Acak ulang soal** untuk paket soal yang berbeda.']);
   h3('5. Mode babak dan tautan kelas');
-  langkah(['Di Ruang Guru, buka menu **Kelas & Babak**, isi nama kelas dan KKM, pilih **Waktu kuis per soal** (tanpa batas, 30 detik, 1 menit, 1,5 menit, atau 2 menit; bawaan 1 menit), lalu aktifkan mode babak. Bila waktu habis, kuis terkumpul otomatis dan soal yang belum dijawab dihitung salah.', 'Tekan **Buat tautan kelas**, lalu bagikan tautan atau kode QR ke grup kelas.', 'Setiap kelas boleh memiliki pengaturan sendiri. Buat tautan terpisah untuk tiap kelas.']);
+  langkah(['Di Ruang Guru, buka menu **Kelas & Babak**, isi nama kelas dan KKM, pilih **Waktu kuis per soal** (tanpa batas, 30 detik, 1 menit, 1,5 menit, atau 2 menit; bawaan 1 menit), lalu aktifkan mode babak. Bila waktu habis, kuis terkumpul otomatis dan soal yang belum dijawab dihitung salah.', '**Mode jujur (deteksi kecurangan)** aktif saat siswa mengerjakan kuis bab dan ujian akhir. Bila siswa keluar dari aplikasi lebih dari 1,5 detik (misalnya membuka Google, aplikasi AI, atau WhatsApp), muncul peringatan dan kejadian itu dicatat. Menyalin teks soal dan menekan lama pada soal juga dicegah dan dicatat. Pilihan: **Catat & peringatkan** (bawaan), **Kumpulkan otomatis setelah 3× keluar**, atau **Mati**. Catatannya tampil di kolom **Keluar aplikasi** pada lembar Nilai di Google Sheets: tertulis *Bersih*, atau misalnya *2× keluar (1 mnt 15 dtk), 1× salin soal*. Baris berwarna kuning berarti pernah keluar, merah berarti 3× atau lebih. Catatan: aplikasi hanya tahu siswa *keluar*, bukan aplikasi apa yang dibuka, dan tidak bisa mendeteksi HP kedua. Gunakan catatan ini sebagai bahan pembinaan, bukan satu-satunya bukti.', 'Tekan **Buat tautan kelas**, lalu bagikan tautan atau kode QR ke grup kelas.', 'Setiap kelas boleh memiliki pengaturan sendiri. Buat tautan terpisah untuk tiap kelas.']);
   h3('6. Rekap nilai di Google Sheets (dipasang sekali)');
   langkah(['Di laptop, buka **sheets.new** dan beri nama file **Rekap Ruang Historia**.', 'Di Ruang Guru, buka menu **Rekap Nilai**, tekan **Salin kode Apps Script**.', 'Di Google Sheets: menu **Ekstensi → Apps Script**. Hapus isi editor, tempel kode, lalu Simpan.', 'Pilih fungsi **siapkan**, tekan **Jalankan**, lalu berikan izin (Lanjutan → Buka proyek → Izinkan).', 'Tekan **Terapkan → Deployment baru → Aplikasi web**. Jalankan sebagai: **Saya**; akses: **Siapa saja**. Salin alamat yang berakhiran **/exec**.', 'Tempel alamat itu di menu **Rekap Nilai**, lalu tekan **Uji sambungan**.', 'Buka menu **Daftar Siswa**: ketik nama kelas, pilih file daftar siswa (Excel, Word, atau PDF), periksa daftar nama, lalu tekan **Kirim ke Google Sheets**. Kode siswa dibuat otomatis. Tekan **Cetak kartu kode** untuk membagikan kode kepada siswa, atau **Salin daftar kode untuk WA**. Bila diminta memperbarui kode Apps Script, ikuti 4 langkah yang tampil di layar.', 'Buat tautan kelas di menu **Kelas & Babak**. Sejak itu nilai kuis dan ujian masuk otomatis.']);
   h3('7. Memasukkan daftar siswa');

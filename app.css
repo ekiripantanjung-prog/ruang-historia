@@ -547,8 +547,8 @@ body.cetak-kartu #cetak-kartu{display:grid;grid-template-columns:repeat(3,1fr);g
 .lanjutan{margin-top:16px;border-top:1px dashed var(--line);padding-top:10px}
 .lanjutan summary{cursor:pointer;font-weight:700;color:var(--brand)}
 .hero-kecil .balik::before{content:none}
-.status-ok{display:flex;gap:8px;align-items:flex-start;background:#e6f4ec;color:#1d5b3a;border-radius:12px;padding:10px 12px}
-.status-ok .ik{margin-top:3px}
+.status-ok{display:block;position:relative;background:#e6f4ec;color:#1d5b3a;border-radius:12px;padding:10px 12px 10px 40px;line-height:1.5}
+.status-ok .ik{position:absolute;left:12px;top:12px;margin:0}
 @media (max-width:720px){.paket{grid-template-columns:1fr 1fr}.paket-btn{padding:12px}.paket-btn b{font-size:15px}}
 
 /* Historia Star */
